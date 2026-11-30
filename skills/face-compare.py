@@ -38,7 +38,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-WFB = REPO / "wfb"
+WFB = REPO / ("wfb.cmd" if sys.platform == "win32" else "wfb")
 
 try:
     from PIL import Image, ImageChops, ImageDraw, ImageOps, ImageStat
@@ -58,7 +58,7 @@ GRID_NAMES = [["top-left", "top", "top-right"],
 
 
 def render_preview(design: Path, args: argparse.Namespace) -> Image.Image:
-    cmd = [str(WFB), "preview", str(design), "-o", "-",
+    cmd = [str(WFB), "preview", design.as_posix(), "-o", "-",
            "--scale", str(args.scale)]
     if args.device:
         cmd += ["-d", args.device]
