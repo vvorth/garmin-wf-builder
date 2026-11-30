@@ -166,8 +166,8 @@ color: "astro.sun_altitude > 0 ? color.day : astro.sun_altitude > -6 ? color.dus
 inside a placeholder is parenthesised: `"{(steps > 0 ? steps : 0):d}"`.
 A literal brace is doubled: `"{{"`. A colour in an expression is a
 `color.<name>`, never a hex. Division by a reading of 0 is 0, not a crash.
-There are seven functions: `min`, `max`, `clamp`, `round`, `floor`, `abs`,
-`percent` ([Expressions](data.md#expressions)).
+There are nine functions: `min`, `max`, `clamp`, `round`, `floor`, `abs`,
+`percent`, and `upper`, `lower` for text ([Expressions](data.md#expressions)).
 
 ## Readings that are times
 

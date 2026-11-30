@@ -478,8 +478,9 @@ text: "{percent(activity.steps, activity.step_goal):d}%"
 ```
 
 Literals; references to sources and colours; `+ - * / %`; comparisons;
-`and` / `or` / `not`; `cond ? a : b`; and exactly seven functions — `min`, `max`,
-`clamp`, `round`, `floor`, `abs`, `percent`.
+`and` / `or` / `not`; `cond ? a : b`; and exactly nine functions — `min`, `max`,
+`clamp`, `round`, `floor`, `abs`, `percent` over numbers, and `upper`, `lower`
+over text.
 
 They compute what the watch computes, because the build folds constants
 and the preview draws values with the same rules:
@@ -488,6 +489,13 @@ and the preview draws values with the same rules:
 - `percent(value, goal)` is clamped to 0–100, and a goal of 0 or less gives
   0, not an absent value.
 - `clamp(value, lo, hi)` checks `lo` first, then `hi`.
+- `upper(text)` and `lower(text)` are Monkey C's `String.toUpper()` and
+  `toLower()`, and take a string only: `"{upper(date.day_of_week)}"` draws
+  `WED` in the watch's own language. A number or a date is an error (a
+  date is formatted, not cased: case `date.day_of_week` or `date.month`).
+  A literal is cased at build time, and so is each literal of a `?:`
+  inside one; the preview changes ASCII letters only, the one mapping the
+  SDK documents.
 - `%` takes two whole numbers, and its sign follows the left side:
   `-7 % 3` is -1. A Float on either side is an error, because Monkey C has
   no Float remainder; wrap it in `floor()` or `round()`.
@@ -547,7 +555,13 @@ branch's, not only the one the preview's sample shows) and the text's box
 is as wide as the widest of them in that font. A branch that is a string
 source instead (`date.month`, `date.day_of_week`, a string complication)
 is text only the watch knows: the font then gets every letter, digit and
-the space beside the literals, and the box keeps a five-digit estimate. A
+the space beside the literals. The box measures `date.day_of_week` and
+`date.month` as `Wed` and `Sep`, the English names `%a` and `%b` measure,
+and any other such string (a complication's) as five digits.
+Inside `upper()` or `lower()` the literals and those names are cased
+first, and a string only the watch knows needs only the capitals (or small
+letters), digits and the space: `"{upper(date.month)}"` bakes 37
+characters, not 63, and measures as `SEP`. A
 system font draws whatever string it is handed, so the `FONT_NUMBER_*`
 faces, which hold digits only, are no place for one.
 

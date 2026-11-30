@@ -69,6 +69,28 @@ test("every example and fixture builds with nothing from monkeyc", async () => {
   }
 });
 
+test("upper() and lower() build over every string a placeholder can show, with nothing from monkeyc", async () => {
+  // Gregorian.Info's day_of_week and month are typed Number or String, and a
+  // complication's value is any Object: each must still take the String method.
+  const path = join(work, "case", "face.yaml");
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `format: 2
+face: { id: 3f8a1c6e-2d4b-4a7f-9e1c-5b6d8a0f2e47, name: Case }
+build: { targets: [fenix8solar47mm, fr955, fr255] }
+resources:
+  palette: { bg: "#000000", fg: "#FFFFFF" }
+elements:
+  background: { type: rectangle, at: { anchor: center }, size: { width: 100%, height: 100% }, color: color.bg }
+  weekday: { type: text, text: "{upper(date.day_of_week)}", font: FONT_TINY, color: color.fg, at: { anchor: center, dy: -40%r } }
+  month: { type: text, text: "{lower(date.month)} {date.today:%e}", font: FONT_TINY, color: color.fg, at: { anchor: center, dy: -20%r } }
+  mixed: { type: text, text: "{upper(date.weekday == 1 ? date.month : 'sun')}", font: FONT_TINY, color: color.fg, at: { anchor: center } }
+  complication: { type: text, text: "{upper(complication.weekday_monthday)}", font: FONT_TINY, color: color.fg, at: { anchor: center, dy: 20%r }, absent: { text: "--" } }
+`);
+  const loaded = new Bag();
+  assert.ok(loadDesign(path, loaded) !== null && loaded.ok(), loaded.render());
+  await check(path);
+});
+
 test("an export is one 7z .iq, every target's memory measured, with nothing from monkeyc", async () => {
   const bag = new Bag();
   const path = join(REPO_ROOT, "examples", "features", "graph", "face.yaml");

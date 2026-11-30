@@ -189,7 +189,7 @@ radius: 80%r }`, rather than converted to `dx`/`dy`.
 
 | You see | Use | Chapter in `docs/guide/` |
 |---|---|---|
-| any text, digital time, date, a number | `text` with a `text:` template, `"{time.clock:%h:%M}"`, several readings allowed (`"{heart_rate.current:d} / {activity.steps:d}"`); a `face:` font plus `curve:` for rotated or curved text | `text.md`, `fonts.md`, `data.md` |
+| any text, digital time, date, a number | `text` with a `text:` template, `"{time.clock:%h:%M}"`, several readings allowed (`"{heart_rate.current:d} / {activity.steps:d}"`); capitals with `upper()` (`"{upper(date.day_of_week)}"` draws `WED`, `"{upper(date.month)}"` `NOV`, in the watch's language); a `face:` font plus `curve:` for rotated or curved text | `text.md`, `fonts.md`, `data.md` |
 | a sunrise time, recovery hours, a race time, a pace | `text` with a duration spec on a number of seconds (`"{complication.sunrise:%h:%M}"`, `%-H:%M:%S`, `"{…:%-M:%S}{unit}"`) | `data.md` |
 | a distance, temperature, elevation or speed with its unit | `text` with `units: auto` and `{unit}` in the `text:` template | `data.md` |
 | outlined or hollow digits, a halo round text or a shape, hands parted by a thin gap | `outline: {color:, width:}` on the element (text, icon, shape, hands, pattern, `arc`/`bar`/`needle` gauge, or a whole group) | `outlines.md`, `text.md` |

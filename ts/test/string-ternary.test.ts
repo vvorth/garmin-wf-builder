@@ -14,7 +14,7 @@ import { NodeDeviceFiles, REPO_ROOT } from "../src/devices/node.ts";
 import { Bag } from "../src/diagnostics.ts";
 import { generate } from "../src/emit/project.ts";
 import { bakeFonts, glyphSet } from "../src/emit/resources.ts";
-import { parse, stringValues } from "../src/expr.ts";
+import { OPEN_TEXT, parse, stringValues } from "../src/expr.ts";
 import * as formatting from "../src/formatting.ts";
 import { NodeFontFiles } from "../src/fonts/node.ts";
 import { PlacedText } from "../src/layout.ts";
@@ -127,13 +127,15 @@ test("a string source bakes letters, and a mixed ternary its literal too", () =>
 });
 
 test("stringValues lists a ?: chain's literals once, in order, and flags a branch only the watch knows", () => {
-  assert.deepEqual(stringValues(parse("x ? 'A' : y ? 'B' : 'A'")), { literals: ["A", "B"], open: false });
-  assert.deepEqual(stringValues(parse("x ? date.month : '--'")), { literals: ["--"], open: true });
-  assert.deepEqual(stringValues(parse("date.month")), { literals: [], open: true });
+  assert.deepEqual(stringValues(parse("x ? 'A' : y ? 'B' : 'A'")), { literals: ["A", "B"], estimates: [], open: false, openChars: "" });
+  assert.deepEqual(stringValues(parse("x ? date.month : '--'")), { literals: ["--"], estimates: ["Sep"], open: false, openChars: OPEN_TEXT });
+  assert.deepEqual(stringValues(parse("date.month")), { literals: [], estimates: ["Sep"], open: false, openChars: OPEN_TEXT });
+  // A string with no estimate (a complication's) leaves the width a digit guess.
+  assert.deepEqual(stringValues(parse("x ? complication.date : '--'")), { literals: ["--"], estimates: [], open: true, openChars: OPEN_TEXT });
 });
 
 test("formatting measures a string value by its literals, and by the font when given one", () => {
-  const strings = { literals: ["iii", "WW"], open: false };
+  const strings = { literals: ["iii", "WW"], estimates: [], open: false, openChars: "" };
   assert.equal(formatting.widest("{}", null, "string", 1.0, { strings }), "iii");
   assert.equal(formatting.widest("<{}>", null, "string", 1.0, { strings, measure: (s) => (s === "WW" ? 30 : 9) }), "<WW>");
   assert.deepEqual([...formatting.glyphs("{}", null, "string", 1.0, { strings })].sort(), ["W", "i"]);

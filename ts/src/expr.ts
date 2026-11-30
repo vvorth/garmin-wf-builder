@@ -152,8 +152,12 @@ export interface ExprFunction {
   result: Type | null;
   /** Host evaluation over argument values; `null` means "no value". */
   host: (args: ExprValue[]) => ExprValue;
-  /** Toybox module the emitted call needs, or `null` for a `WfbMath` barrel call. */
+  /** Toybox module the emitted call needs, or `null` for a `WfbMath` barrel call (or a `method`). */
   module: string | null;
+  /** What every argument must be: a number (Number or Float), or a String. */
+  takes: "number" | "string";
+  /** A `Lang.String` method the call compiles to (`arg.toString().toUpper()`), in place of a module or barrel call. */
+  method?: string;
 }
 
 /** Python's `<` over two numbers of any kind; a non-number raises TypeError, as Python's comparison would. */
@@ -220,6 +224,16 @@ function minMax(args: ExprValue[], pickSecond: (a: ExprValue, b: ExprValue) => b
   return pickSecond(a, b) ? b : a;
 }
 
+/**
+ * `String.toUpper`/`toLower` on the host. Only ASCII letters change: the
+ * SDK documents no wider mapping, and a localised name the firmware hands
+ * over is folded on the watch, not here.
+ */
+function asciiCase(v: ExprValue, upper: boolean): ExprValue {
+  if (typeof v !== "string") throw new TypeError("expected a string");
+  return v.replace(upper ? /[a-z]+/g : /[A-Z]+/g, (run) => (upper ? run.toUpperCase() : run.toLowerCase()));
+}
+
 function absValue(v: ExprValue): ExprValue {
   if (typeof v === "bigint") return v < 0n ? -v : v;
   if (v instanceof WholeFloat) return new WholeFloat(Math.abs(v.value));
@@ -229,24 +243,28 @@ function absValue(v: ExprValue): ExprValue {
 }
 
 export const FUNCTIONS: ReadonlyMap<string, ExprFunction> = new Map<string, ExprFunction>([
-  ["min", { arity: 2, description: "smaller of two numbers", result: null, module: null,
+  ["min", { arity: 2, takes: "number", description: "smaller of two numbers", result: null, module: null,
     host: (a) => minMax(a, (x, y) => less(y, x)) }],
-  ["max", { arity: 2, description: "larger of two numbers", result: null, module: null,
+  ["max", { arity: 2, takes: "number", description: "larger of two numbers", result: null, module: null,
     host: (a) => minMax(a, (x, y) => less(x, y)) }],
-  ["clamp", { arity: 3, description: "clamp(value, lo, hi)", result: null, module: null, host: clamp }],
-  ["round", { arity: 1, description: "round to the nearest whole number (.5 rounds up)", result: "number",
+  ["clamp", { arity: 3, takes: "number", description: "clamp(value, lo, hi)", result: null, module: null, host: clamp }],
+  ["round", { arity: 1, takes: "number", description: "round to the nearest whole number (.5 rounds up)", result: "number",
     module: "Toybox.Math", host: round }],
-  ["floor", { arity: 1, description: "round down", result: "number", module: "Toybox.Math",
+  ["floor", { arity: 1, takes: "number", description: "round down", result: "number", module: "Toybox.Math",
     host: (a) => intValue(BigInt(Math.floor(toNumber(numberOf(a[0]!))))) }],
-  ["abs", { arity: 1, description: "absolute value", result: null, module: null, host: (a) => absValue(a[0]!) }],
-  ["percent", { arity: 2, description: "percent(value, goal) -> 0..100", result: "float", module: null, host: percent }],
+  ["abs", { arity: 1, takes: "number", description: "absolute value", result: null, module: null, host: (a) => absValue(a[0]!) }],
+  ["percent", { arity: 2, takes: "number", description: "percent(value, goal) -> 0..100", result: "float", module: null, host: percent }],
+  ["upper", { arity: 1, takes: "string", description: "upper(text): the text in capitals (\"Wed\" -> \"WED\")", result: "string",
+    module: null, method: "toUpper", host: (a) => asciiCase(a[0]!, true) }],
+  ["lower", { arity: 1, takes: "string", description: "lower(text): the text in small letters (\"WED\" -> \"wed\")", result: "string",
+    module: null, method: "toLower", host: (a) => asciiCase(a[0]!, false) }],
 ]);
 
 /** Toybox modules the emitted code needs, keyed by expression function name. */
 export const CALL_MODULES: ReadonlyMap<string, string> = new Map(
   [...FUNCTIONS].filter(([, f]) => f.module !== null).map(([name, f]) => [name, f.module!]));
 /** Expression functions that compile to a support-barrel call. */
-export const CALL_BARREL: ReadonlySet<string> = new Set([...FUNCTIONS].filter(([, f]) => f.module === null).map(([name]) => name));
+export const CALL_BARREL: ReadonlySet<string> = new Set([...FUNCTIONS].filter(([, f]) => f.module === null && f.method === undefined).map(([name]) => name));
 
 // -- the parser ----------------------------------------------------------------------
 
@@ -506,8 +524,12 @@ export function check(node: Node, scope: Scope): Value {
     case "call": {
       const args = node.args.map((a) => check(a, scope));
       const nullable = args.some((a) => a.nullable);
-      for (const arg of args) requireNumeric(arg, `${node.name}()`, node.offset);
-      let result = FUNCTIONS.get(node.name)!.result;
+      const fn = FUNCTIONS.get(node.name)!;
+      for (const arg of args) {
+        if (fn.takes === "string") requireString(arg, `${node.name}()`, node.offset);
+        else requireNumeric(arg, `${node.name}()`, node.offset);
+      }
+      let result = fn.result;
       if (result === null) result = args.some((a) => a.type === "float") ? "float" : "number";
       return new Value(result, nullable);
     }
@@ -553,6 +575,17 @@ function requireType(value: Value, want: Type, op: string, offset: number): void
   if (value.type !== want) throw new ExprError(`${op} needs a ${want}, got ${value}`, offset);
 }
 
+function requireString(value: Value, op: string, offset: number): void {
+  if (value.type !== "string") {
+    const hint = catalog.isNumeric(value.type)
+      ? ["a number has no letters to change; upper() and lower() take text, such as date.day_of_week or a ?: of string literals"]
+      : value.type === "date"
+        ? ["a date is formatted, not cased: write date.day_of_week or date.month for the names, then upper() or lower() them"]
+        : [];
+    throw new ExprError(`${op} needs a string, got ${value}`, offset, hint);
+  }
+}
+
 function requireNumeric(value: Value, op: string, offset: number): void {
   if (!catalog.isNumeric(value.type)) {
     const hint = value.type === "color" ? ["colours are not numbers here -- arithmetic on a palette entry is almost always a mistake"] : [];
@@ -560,30 +593,57 @@ function requireNumeric(value: Value, op: string, offset: number): void {
   }
 }
 
+/** Every letter, digit and the space: what a string only the watch knows (a localised name) may hold. */
+export const OPEN_TEXT = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ";
+
+/**
+ * A width estimate for a string source the firmware localises: the same
+ * English names `%a` and `%b` measure (`DATE_CODES` in formatting.ts).
+ */
+export const OPEN_ESTIMATES: ReadonlyMap<string, string> = new Map([["date.day_of_week", "Wed"], ["date.month", "Sep"]]);
+
 /**
  * The strings a (folded) string-typed expression can yield, as far as the
- * build can know them: `literals`, every string literal a `?:` chain can
- * pick, in source order and without repeats, and `open`, true when some
- * branch is not a literal (a string source such as `date.month`), whose
- * text only the watch knows.
+ * build can know them:
+ * - `literals`, every string literal a `?:` chain can pick, in source order
+ *   and without repeats;
+ * - `estimates`, a width estimate for each branch only the watch knows
+ *   that has one (`OPEN_ESTIMATES`: `date.month` measures as `Sep`);
+ * - `open`, true when some branch only the watch knows has no estimate
+ *   (a string complication), so the text's width is a digit guess;
+ * - `openChars`, the characters a branch only the watch knows may hold
+ *   (`OPEN_TEXT`, or only its capitals or small letters once it has been
+ *   through `upper()` or `lower()`), empty when every branch is a literal.
+ * Every `upper()`/`lower()` around a branch has already been applied to
+ * its literals and its estimate.
  */
-export interface StringValues { literals: string[]; open: boolean }
+export interface StringValues { literals: string[]; estimates: string[]; open: boolean; openChars: string }
 
 export function stringValues(node: Node): StringValues {
   const literals: string[] = [];
+  const estimates: string[] = [];
+  const chars = new Set<string>();
   let open = false;
-  const visit = (n: Node): void => {
+  // `cased` maps each string a branch yields through the upper()/lower() calls around it.
+  const visit = (n: Node, cased: (text: string) => string): void => {
     if (n.kind === "conditional") {
-      visit(n.then);
-      visit(n.otherwise);
+      visit(n.then, cased);
+      visit(n.otherwise, cased);
     } else if (n.kind === "literal" && typeof n.value === "string") {
-      if (!literals.includes(n.value)) literals.push(n.value);
+      const text = cased(n.value);
+      if (!literals.includes(text)) literals.push(text);
+    } else if (n.kind === "call" && FUNCTIONS.get(n.name)?.method !== undefined) {
+      const fn = FUNCTIONS.get(n.name)!;
+      visit(n.args[0]!, (text) => { const v = fn.host([text]); return cased(typeof v === "string" ? v : text); });
     } else {
-      open = true;
+      const estimate = n.kind === "ref" ? OPEN_ESTIMATES.get(n.path) : undefined;
+      if (estimate === undefined) open = true;
+      else if (!estimates.includes(cased(estimate))) estimates.push(cased(estimate));
+      for (const c of cased(OPEN_TEXT)) chars.add(c);
     }
   };
-  visit(node);
-  return { literals, open };
+  visit(node, (text) => text);
+  return { literals, estimates, open, openChars: [...chars].join("") };
 }
 
 // -- constant folding and emission ----------------------------------------------------------
@@ -786,6 +846,11 @@ export function emit(node: Node, scope: Scope): string {
       return `(${emit(node.cond, scope)} ? ${emit(node.then, scope)} : ${emit(node.otherwise, scope)})`;
     case "call": {
       const args = node.args.map((a) => emit(a, scope));
+      const method = FUNCTIONS.get(node.name)!.method;
+      // `toString()` first: monkeyc types Gregorian.Info's day_of_week and month as Number or String, and a
+      // complication's value as any Object, so it would refuse the String method on them; on a String it is the
+      // string itself. Every argument emits as a name, a literal or a parenthesised expression already.
+      if (method !== undefined) return `${args[0]}.toString().${method}()`;
       return CALL_BARREL.has(node.name) ? `WfbMath.${node.name}(${args.join(", ")})` : `Math.${node.name}(${args[0]}).toNumber()`;
     }
   }

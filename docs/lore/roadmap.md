@@ -59,6 +59,10 @@ or AOD-related has been observed on a watch or in the simulator.
   A conditional value written as a rule list (`[{when:, value:}, ...,
   {else:}]`) wherever an expression is taken, rewritten to the `?:` chain
   by `ts/src/lower.ts`. `docs/guide/data.md` ("Rules").
+  `upper()`/`lower()` over a string (`String.toUpper`/`toLower`, `method:`
+  in `FUNCTIONS`, `ts/src/expr.ts`), folded on a literal and cased through
+  a `?:`'s literals by `stringValues`, which narrows a watch-only string's
+  glyphs to one case (`openChars`). `docs/guide/data.md` ("Expressions").
 - **Interactivity** — `on_hold:` (including `on_hold: auto`) on every
   element, a group's `auto` following the one slot inside it;
   `Complications.exitTo`. `docs/guide/modes-and-interaction.md`.

@@ -17,7 +17,7 @@
 // `data` element's weather reading draws from.
 import { isNumeric, type Source, type Type } from "./catalog.ts";
 import { conditionNames, conditionText, widestCondition } from "./complications.ts";
-import type { StringValues } from "./expr.ts";
+import { OPEN_TEXT, type StringValues } from "./expr.ts";
 import { stringLiteral } from "./mcsource.ts";
 import { floatRepr, formatFixed, isNumber, num, quoted, roundHalfEven } from "./py.ts";
 import { WholeFloat } from "./edit/yaml.ts";
@@ -466,17 +466,16 @@ export function digitsAreKnown(source: Source | null): boolean {
   return source !== null && SOURCE_DIGITS.has(source.path);
 }
 
-/** Every letter, digit and the space: what a string only the watch knows (a localised name) may hold. */
-const OPEN_TEXT = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ";
 
 /**
  * The widest of a string value's candidates: each literal a `?:` chain can
- * pick, and, when some branch is not a literal, the digit estimate a reading
- * of unknown text has always had. `measure` (a font's width) picks among
+ * pick, each localised name's English estimate (`Sep`, or `SEP` through
+ * `upper()`), and, when some branch is text only the watch knows with no
+ * estimate, the digit estimate a reading of unknown text has always had. `measure` (a font's width) picks among
  * them; without one the most characters wins, the first on a tie.
  */
 function widestString(strings: StringValues | null, estimate: () => string, measure: ((text: string) => number) | null): string {
-  const candidates = [...(strings?.literals ?? [])];
+  const candidates = [...(strings?.literals ?? []), ...(strings?.estimates ?? [])];
   if (strings === null || strings.open) candidates.push(estimate());
   let best = candidates[0]!;
   for (const candidate of candidates.slice(1)) {
@@ -551,7 +550,8 @@ export function glyphs(spec: string, source: Source | null, valueType: Type, sca
   if (valueType === "string") {
     // Every literal a `?:` chain can pick, and any text at all when a branch is a string only the watch knows.
     for (const literal of strings?.literals ?? []) add(literal);
-    if (strings === null || strings.open) add(OPEN_TEXT);
+    if (strings === null) add(OPEN_TEXT);
+    else add(strings.openChars);
     return out;
   }
   if (valueType === "date") {
