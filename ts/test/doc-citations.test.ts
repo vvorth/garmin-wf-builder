@@ -11,7 +11,7 @@
 // whitespace inside one.
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { extname, join, relative } from "node:path";
+import { extname, join, relative, sep } from "node:path";
 import { test } from "node:test";
 import { REPO_ROOT } from "../src/devices/node.ts";
 import { isSubmodule } from "../src/node.ts";
@@ -40,7 +40,8 @@ const SKIP = ["/vendor/", "/node_modules/", "/dist/", "ts/test/corpus/", "ts/tes
 function files(...roots: string[]): string[] {
   const out: string[] = [];
   const walk = (path: string): void => {
-    const rel = relative(REPO_ROOT, path);
+    // Slash-separated on every host, as RECORDS, SKIP and ALLOWED spell paths.
+    const rel = relative(REPO_ROOT, path).split(sep).join("/");
     if (RECORDS.some((r) => rel.startsWith(r)) || SKIP.some((s) => `/${rel}`.includes(s) || rel.startsWith(s))) return;
     if (statSync(path).isDirectory()) { if (rel === "" || !isSubmodule(path)) for (const name of readdirSync(path)) walk(join(path, name)); }
     else if (SUFFIXES.has(extname(path))) out.push(rel);

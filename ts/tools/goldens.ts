@@ -5,7 +5,7 @@
 // and review the diff of test/goldens/ before committing it.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join, normalize } from "node:path";
+import { join, posix } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { load, resolveAll, selectDevices } from "../src/build.ts";
 import { DeviceDatabase } from "../src/devices/device.ts";
@@ -75,7 +75,8 @@ export function corpusDiagnostics(only: (id: string) => boolean = () => true): R
     if (!only(design.id)) continue;
     const folder = design.id;
     const inside = (p: string): string | undefined => {
-      const rel = normalize(p).replace(/^\.\//, "");
+      // A corpus path is virtual and slash-separated on every host.
+      const rel = posix.normalize(p).replace(/^\.\//, "");
       return rel.startsWith(folder + "/") ? design.files[rel.slice(folder.length + 1)] : undefined;
     };
     /** A path the design wrote as `_repo_/...`: the repository's own file. */

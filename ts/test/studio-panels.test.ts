@@ -932,7 +932,7 @@ test("the server sends the app, the device digest, a device's extras, and refuse
     const help = await fetch(url("/help/docs/guide/studio.md"));
     assert.match(help.headers.get("content-type") ?? "", /^text\/markdown/);
     assert.equal((await fetch(url("/help/docs/screenshots/align.png"))).headers.get("content-type"), "image/png");
-    for (const outside of ["ts/package.json", "docs%2F..%2Fts%2Fpackage.json", "docs%2F..%2F..%2Fetc%2Fpasswd"]) {
+    for (const outside of ["ts/package.json", "docs%2F..%2Fts%2Fpackage.json", "docs%5C..%5Cts%5Cpackage.json", "docs%2F..%2F..%2Fetc%2Fpasswd"]) {
       assert.equal((await fetch(url("/help/" + outside))).status, 404, outside);
     }
   } finally {

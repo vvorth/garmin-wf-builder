@@ -777,6 +777,19 @@ the table. `tools/setup-env.sh` installs an official 24.22.1 when the Node on
 stripping), and prepends it to `PATH`; CI asks `setup-node` for `^24.22.1`. How the tests are organised is
 `ts/test/CLAUDE.md`.
 
+The fast suite and the type check also pass on Windows (Windows 11, Node
+26.13.0, the SDK and devices from the SDK Manager under `%APPDATA%`), with
+three things kept in mind. `.gitattributes` checks every text file out with
+LF on every host, so `core.autocrlf=true` cannot turn the goldens, `runtime-lib/`
+or `templates/` into CRLF copies that no longer match what they are compared
+with (`*.cmd` stays CRLF, for `cmd.exe`). A test comparing paths spells them
+with `/` (`path.split(sep).join("/")`), and one that hides the machine's own
+install points `USERPROFILE` and `APPDATA` at its scratch folder as well as
+`HOME`, because `os.homedir()` reads `USERPROFILE` there. And an SDK Manager
+install holds bike computers and handhelds (`edge1030`, `gpsmap67`) besides
+watches, so a claim about every installed device is made over the
+face-capable ones (`Device.supportsWatchface`).
+
 Golden-file tests over the generated Monkey C are the primary compiler test, and
 they run with **no Garmin toolchain** — which matters, because the device files
 are the scarce resource (`ts/test/golden-monkeyc.test.ts`, the files in

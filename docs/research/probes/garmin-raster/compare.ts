@@ -11,7 +11,7 @@
 // square at 4x, white where both light a pixel, red where only the preview
 // does, green where only the simulator does.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { load, resolveAll, selectDevices } from "../../../../ts/src/build.ts";
 import { DeviceDatabase } from "../../../../ts/src/devices/device.ts";
@@ -141,7 +141,8 @@ export function overlay(family: string, deviceId: string): { width: number; heig
   const capturePath = join(HERE, "captures", `${family}-${deviceId}.png`);
   if (!existsSync(capturePath)) return null;
   const capture = decodePng(new Uint8Array(readFileSync(capturePath)))!;
-  const path = join(HERE, "faces", family, "face.yaml");
+  // The loader takes a slash-separated path, as `wfb` hands it on every host.
+  const path = join(HERE, "faces", family, "face.yaml").split(sep).join("/");
   const bag = new Bag();
   const face = load(path, bag, readFileSync(path, "utf8"), existsSync)!;
   const devices = selectDevices(face, db, bag, [deviceId]);

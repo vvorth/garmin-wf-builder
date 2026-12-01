@@ -1,0 +1,17 @@
+# Every text file is checked out with LF, on every host. The goldens hash
+# generated files byte for byte, and tests compare checked-in sources
+# (runtime-lib/, templates/, docs/) with their copies and transcriptions, so a
+# Windows checkout under core.autocrlf=true must not turn them into CRLF.
+* text=auto eol=lf
+
+# cmd.exe reads a batch file best with CRLF; only Windows runs these.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Vendored as Garmin and upstream ship them: binary, or mixed line endings
+# kept exactly.
+*.png binary
+*.jpg binary
+*.ttf binary
+*.gz binary
+ts/app/vendor/LICENSES-codemirror -text
