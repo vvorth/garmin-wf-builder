@@ -107,15 +107,15 @@ function dataWidest(r: Resolver, element: DataElement, font: LayoutFont): string
 export const COMPLICATION_TEXT_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz ";
 
 /** Every character the slot's reading could render, whichever choice the wearer picks. */
-function textGlyphs(element: DataElement, face: Face): Set<string> {
+function textGlyphs(element: DataElement, face: Face, open = true): Set<string> {
   const glyphs = new Set<string>();
   for (const name of slotChoices(face, element)) {
     for (const c of complications.readingGlyphs(name, element.unit, element.short)) glyphs.add(c);
     if (element.prefix) for (const c of prefixed(element, name, "")) glyphs.add(c);
-    if (["text", "training_status", "high_low"].includes(complications.READING.get(name)!)) for (const c of COMPLICATION_TEXT_ALPHABET) glyphs.add(c);
+    if (open && ["text", "training_status", "high_low"].includes(complications.READING.get(name)!)) for (const c of COMPLICATION_TEXT_ALPHABET) glyphs.add(c);
   }
   if (element.placeholder) for (const c of element.placeholder) glyphs.add(c);
-  if (element.label !== "none") for (const c of COMPLICATION_TEXT_ALPHABET) glyphs.add(c);
+  if (open && element.label !== "none") for (const c of COMPLICATION_TEXT_ALPHABET) glyphs.add(c);
   return glyphs;
 }
 
@@ -437,7 +437,8 @@ class DataKind extends ElementKind<DataElement> {
     const runs: TextRun[] = [];
     if (element.font_is_custom) {
       runs.push(new TextRun(element.id, element.font, {
-        glyphs: textGlyphs(element, face), span: element.span, unsupported: element.unsupported, curve: element.curve,
+        glyphs: textGlyphs(element, face), known: textGlyphs(element, face, false), draws_words: element.label !== "none",
+        span: element.span, unsupported: element.unsupported, curve: element.curve,
       }));
     }
     const [key, turn] = dataIconFont(element, face);

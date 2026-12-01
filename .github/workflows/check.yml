@@ -82,6 +82,7 @@ jobs:
             test/emit.test.ts
             test/export.test.ts
             test/expr.test.ts
+            test/face-glyphs.test.ts
             test/fixture-device.test.ts
             test/font-registry.test.ts
             test/gate.test.ts

@@ -281,6 +281,14 @@ on that device. One honest limit on that, not to be glossed over:
   identically in `error` and `hide` mode. `error` guarantees a usable face
   was published at build time on every target; it does not, and cannot,
   guarantee the element is never missing from the wrist.
+* **A face's name does not promise its glyphs.** Each device's
+  `simulator.json` maps a published face name to a font file, and one name
+  can map to different files: fenix7 (and fenix7s/pro/x) publishes
+  `BionicBold` from `Bionic_Bold_Number_Only.ttf`, whose character map is
+  only ` #%+-./0123456789:°`, while fr955's `BionicBold` is `Bionic_Bold.ttf`
+  with the full Latin set (read from the SDK Manager's `Fonts` folder,
+  2026-12-01). The `face-glyph` lint checks text against the chosen file
+  (§3); without Garmin's font files it cannot.
 * **A radial run's glyphs are spaced along their baseline circle**, not
   the circle `radius:` names: under `TEXT_JUSTIFY_VCENTER` on a clockwise
   run the baseline sits `ascent - lineHeight/2` inside it, so a run sweeps
@@ -979,7 +987,12 @@ estimate, same as the safe-area/overlap checks); an arc whose start or sweep
 is off a whole degree (`whole-degree` -- the angles the generated code passes
 to `WfbArc.drawSpan`, every copy of a pattern and every cell of a gauge;
 `Dc.drawArc` truncates every argument, per its own note in SDK 9.2.0's
-`bin/api.debug.xml`).
+`bin/api.debug.xml`); glyph coverage of the device-resident face a `face:`
+font resolves to on each device (`face-glyph` -- the face file's own
+character map, read from Garmin's font files; with none installed it is not
+checked at all, since a stand-in's coverage says nothing about the device's,
+and text only the watch knows is held to having letters, not to particular
+ones).
 
 **Per-device API availability is checked by symbol table, by version
 comparison, and by module/field lookup, because the data supports only one
