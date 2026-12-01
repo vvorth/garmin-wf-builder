@@ -44,6 +44,14 @@ export class TextRun {
   /** A `fonts:` name, or an icon font key. */
   font: string;
   glyphs: Set<string> = new Set();
+  /**
+   * `glyphs` without the alphabets added for text only the watch knows: the
+   * characters it can draw by this compiler's own rules. `null` when that is
+   * `glyphs` itself.
+   */
+  known: Set<string> | null = null;
+  /** It draws words the device supplies (a data element's `label:`): letters, though which is unknown. */
+  draws_words = false;
   samples: string[] = [];
   sample_note: string | null = null;
   part_index: number | null = null;

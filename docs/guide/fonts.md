@@ -305,6 +305,13 @@ than reading as an unknown key.
   or `curve: {style: angled}`. Where the face is missing, a
   [`fallback:`](#fallback--a-baked-stand-in-for-a-missing-face) draws a
   free stand-in for the face, or your own font, instead.
+* **A published face may not hold every glyph.** One name can be a
+  different file per device: fenix7's `BionicBold` holds digits and a little
+  punctuation only, fr955's the whole alphabet. The
+  [`face-glyph`](lints.md#face-glyph-one-face-name-different-glyphs) warning
+  names the characters the chosen face lacks on each device and a later face
+  in the list that has them; list a face that covers your text ahead of one
+  that may not.
 
 #### `fallback:` — a baked stand-in for a missing face
 

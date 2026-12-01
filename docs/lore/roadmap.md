@@ -159,7 +159,10 @@ or AOD-related has been observed on a watch or in the simulator.
   per device, or at the free end or beside a centred run, placed on the
   watch from the measured width and baked at 3° steps per device;
   `upright:`); `outline:` (the stamped ring) with lint
-  `text-outline-interior`. `docs/guide/fonts.md`, `text.md`.
+  `text-outline-interior`; lint `face-glyph`, a `face:` font's text against
+  the character map of the face each device draws it in (fenix7's
+  `BionicBold` is digits only), from Garmin's own font files.
+  `docs/guide/fonts.md`, `text.md`, `lints.md`.
 - **`outline:` everywhere** (research 19) — a 1–3 px ring on
   shapes, icons, `hands` (each hand whole), `pattern` (each copy whole),
   `arc`/`bar`/`needle` gauges and `group` (the members' union): grown

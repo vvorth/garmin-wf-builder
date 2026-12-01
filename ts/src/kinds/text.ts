@@ -172,12 +172,16 @@ function widestText(element: Text, measure: ((text: string) => number) | null = 
   return widest;
 }
 
-/** The characters the element's font must hold, and those its `aod: {font:}` override must. */
-function textGlyphs(element: Text): [Set<string>, Set<string>] {
+/**
+ * The characters the element's font must hold, and those its `aod: {font:}`
+ * override must; `open: false` without the alphabets for text only the watch
+ * knows (`formatting.glyphs`).
+ */
+function textGlyphs(element: Text, open = true): [Set<string>, Set<string>] {
   if (element.literal !== null) return [new Set(element.literal), new Set(element.literal)];
   if (element.value === null) return [new Set(), new Set()];
   const spec = element.format || "{}";
-  const options = { digits: element.unit_digits, unitLabels: element.unit_labels, strings: strings(element.value) };
+  const options = { digits: element.unit_digits, unitLabels: element.unit_labels, strings: strings(element.value), open };
   const valueGlyphs = formatting.glyphs(spec, source(element.value), element.value.value.type, element.value.scale, options);
   const glyphs = new Set(valueGlyphs);
   const aod = element.aod;
@@ -185,13 +189,13 @@ function textGlyphs(element: Text): [Set<string>, Set<string>] {
   const aodGlyphs = aodSpec === spec ? new Set(valueGlyphs)
     : formatting.glyphs(aodSpec, source(element.value), element.value.value.type, element.value.scale, options);
   for (const [value, moreSpec] of element.segments().slice(1)) {
-    for (const c of formatting.glyphs(moreSpec, source(value), value.value.type, value.scale, { strings: strings(value) })) glyphs.add(c);
+    for (const c of formatting.glyphs(moreSpec, source(value), value.value.type, value.scale, { strings: strings(value), open })) glyphs.add(c);
   }
   if (element.placeholder) for (const c of element.placeholder) glyphs.add(c);
   if (element.absent === "fallback" && element.fallback !== null) {
     const fallback = element.fallback;
     const more = fallback.value.type === "string" && fallback.constant !== null ? new Set(str(fallback.constant))
-      : formatting.glyphs(spec, source(fallback), fallback.value.type, fallback.scale, { strings: strings(fallback) });
+      : formatting.glyphs(spec, source(fallback), fallback.value.type, fallback.scale, { strings: strings(fallback), open });
     for (const c of more) glyphs.add(c);
   }
   return [glyphs, aodGlyphs];
@@ -293,13 +297,15 @@ class TextKind extends ElementKind<Text> {
     const [glyphs, aodGlyphs] = textGlyphs(element);
     // With no font of its own, the AOD frame draws its `aod: {text:}` in this one, which then needs its glyphs too.
     if (aod !== null && aodFont === null) for (const c of aodGlyphs) glyphs.add(c);
+    const [known, aodKnown] = textGlyphs(element, false);
+    if (aod !== null && aodFont === null) for (const c of aodKnown) known.add(c);
     const runs: TextRun[] = [];
     if (element.font_is_custom) {
       const widest = widestText(element);
       // Every literal a string `?:` can pick must be in the font, not only the widest.
       const picks = element.segments().flatMap(([value]) => strings(value)?.literals ?? []);
       runs.push(new TextRun(element.id, element.font, {
-        glyphs, samples: [widest, ...picks], sample_note: `the widest rendering of this element is ${quoted(widest)}`,
+        glyphs, known, samples: [widest, ...picks], sample_note: `the widest rendering of this element is ${quoted(widest)}`,
         span: element.span, unsupported: element.unsupported, curve: element.curve,
       }));
     }

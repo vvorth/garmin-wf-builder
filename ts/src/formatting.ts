@@ -541,22 +541,30 @@ function widestDuration(spec: string, unitWidest: string): string {
   return out;
 }
 
-/** Every character this binding can render: the font's required subset. */
+/**
+ * Every character this binding can render: the font's required subset.
+ * `open: false` leaves out the alphabets added for text only the watch knows
+ * (a string the watch supplies, a date's localised names), keeping the widest
+ * rendering and what this compiler's own rules produce: the characters a
+ * lint can hold a face to without guessing.
+ */
 export function glyphs(spec: string, source: Source | null, valueType: Type, scale = 1.0,
-  { digits = null, unitLabels = [], strings = null }: { digits?: number | null; unitLabels?: readonly string[]; strings?: StringValues | null } = {}): Set<string> {
+  { digits = null, unitLabels = [], strings = null, open = true }:
+  { digits?: number | null; unitLabels?: readonly string[]; strings?: StringValues | null; open?: boolean } = {}): Set<string> {
   const out = new Set(widest(spec, source, valueType, scale, { digits, strings }));
   for (const label of unitLabels) for (const c of label) out.add(c);
   const add = (chars: string): void => { for (const c of chars) out.add(c); };
   if (valueType === "string") {
     // Every literal a `?:` chain can pick, and any text at all when a branch is a string only the watch knows.
     for (const literal of strings?.literals ?? []) add(literal);
+    if (!open) return out;
     if (strings === null) add(OPEN_TEXT);
     else add(strings.openChars);
     return out;
   }
   if (valueType === "date") {
     // The weekday and month are localised strings chosen by the firmware: the full alphabet has to be present.
-    add("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ");
+    if (open) add("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ");
     return out;
   }
   if (isNameSpec(spec)) {

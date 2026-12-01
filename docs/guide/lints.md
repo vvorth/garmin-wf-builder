@@ -12,7 +12,7 @@ out" — see its own paragraph below.
 
 ## At a glance
 
-Twenty-five codes are suppressible. One line each, derived from this chapter,
+Twenty-six codes are suppressible. One line each, derived from this chapter,
 [`docs/limitations.md`](../limitations.md) §3 and `ts/src/lint.ts`'s own
 messages; see `ts/src/lint.ts` if unsure.
 
@@ -37,6 +37,7 @@ messages; see `ts/src/lint.ts` if unsure.
 | `unreachable-layout` | a `layouts:` entry that no `config: style:` entry names as its `layout:`, so it can never be drawn |
 | `sub-pixel-length` | a `%`/`%r` length resolves below 1 px on this device, with `min_1px:` off |
 | `font-unavailable` | a `face:` font (or an element using one) with `unsupported: hide` cannot draw the element on this device: no usable face and no `fallback:`, or a curved element where the font draws from its `fallback:` sheet |
+| `face-glyph` | text in a `face:` font holds a character the face this device draws it in lacks, so the watch draws a box: one face name can hold different glyphs on different devices (fenix7's `BionicBold` is digits only). Checked against Garmin's own font file, so not at all without one ([below](#face-glyph-one-face-name-different-glyphs)) |
 | `text-outline-interior` | an `outline:`-bearing element's (ring-grown) box overlaps an earlier-drawn element in a way that can't be shown to repaint it invisibly -- the interior pass paints over what's underneath, it does not reveal it |
 | `aod-unreachable` | an element's own `aod:` block can never draw because an ancestor group already writes `aod: {visible: false}`, which is sticky |
 | `aod-empty` | an AMOLED target where nothing in the design draws in always-on display |
@@ -77,11 +78,11 @@ the generated code itself, so it follows the ordinary "acknowledge it, with
 a reason" suppression path like every other measured/estimated check
 instead of joining the hard-limit errors below.
 
-Twenty-five codes are suppressible: `palette-dither`, `palette-mono`, `safe-area`, `off-screen`,
+Twenty-six codes are suppressible: `palette-dither`, `palette-mono`, `safe-area`, `off-screen`,
 `text-overflow`, `contrast`, `partial-update-budget`, `hold-overlap`,
 `hold-unsupported`, `api-gated`, `dead-element`, `graphics-pool`,
 `antialias-dither`, `static-overlap`, `config-unsupported`,
-`duplicate-style`, `unreachable-layout`, `sub-pixel-length`,
+`duplicate-style`, `unreachable-layout`, `sub-pixel-length`, `face-glyph`,
 `text-outline-interior`, `aod-unreachable`, `aod-empty`, `aod-burn-in`,
 `override-unreachable`, `whole-degree` and `font-unavailable` — a `face:` font, or an element using one, that has
 `unsupported: hide` and fails to resolve a usable face on some target
@@ -181,6 +182,46 @@ own. A part whose colour exactly matches the backdrop is not warned about
 **except** a `type: text` pattern part, where an exact match is ordinarily
 invisible content by mistake rather than by design.
 See `docs/limitations.md` 3.
+
+### `face-glyph`: one face name, different glyphs
+
+A device publishes its scalable faces by name, and the same name can hold
+different glyphs on different watches: fenix7 (and its `s`/`pro`/`x`
+variants) publishes `BionicBold` from a file holding only the digits, a
+space and `#%+-./:°`, while fr955's `BionicBold` has the whole Latin
+alphabet. A `fonts:` entry with `face: [BionicSemiBold, BionicBold, ...]`
+resolves to `BionicBold` on fenix7, and text such as `WED`, `SEP`, `1.8K`
+or `21°C` in it draws a box for every letter. Nothing else catches this:
+the face is published, so `font-unavailable` is satisfied, and a
+device-resident face is never baked, so `missing-glyph` never looks.
+
+`face-glyph` is a per-device warning on the element (or pattern text part),
+naming the characters the chosen face lacks:
+
+```
+warning[face-glyph]: label: face 'BionicBold' on fenix7 has no glyph for 'D', 'E', 'W', so the watch draws a box there
+  note: 'font.big' is drawn there in 'BionicBold', from .../Fonts/Bionic_Bold_Number_Only.ttf
+  note: put 'RobotoCondensedBold' ahead of 'BionicBold' in 'font.big's 'face:': fenix7 publishes it and it has every one of these
+```
+
+When no later face in the list has them, the note names any face the device
+publishes that does, and suggests dropping the face for a `fallback: auto`
+instead. The characters held to the face are the ones the element's own
+formatting can draw: its text, its widest rendering (`WED` for a weekday),
+and what a format rule produces (digits, `-`, `.`, `%p`'s `AM`/`PM`, a data
+reading's `K`, unit letters, the weather condition names). Text only the
+watch knows is not held to particular letters: a string the watch supplies,
+a date written as a number (`%d` needs no alphabet), or a `data` reading of
+free text (`calendar_events`). A `data` element's `label:` is words the
+device supplies, so it is held to having letters at all: a face with no
+Latin letter fails it.
+
+The character map is read from Garmin's own font file, located where
+`wfb preview` finds it (the SDK Manager's `Fonts` folder, `WFB_FONTS`,
+`vendor/fonts/` or `--fonts DIR`). Without that file the check says nothing:
+a free stand-in is another font, and its glyphs say nothing about the
+device's. Suppress with `lint: {allow: [face-glyph], reason: ...}` on the
+element.
 
 ## What gets checked
 

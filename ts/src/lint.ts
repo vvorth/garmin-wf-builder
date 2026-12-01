@@ -12,6 +12,7 @@ import * as series from "./series.ts";
 import type { IntBox } from "./units.ts";
 import { compareVersions, Device, DeviceError } from "./devices/device.ts";
 import { standIn } from "./fonts/files.ts";
+import { readSfnt } from "./fonts/sfnt.ts";
 import { Bag, Diagnostic, type DiagnosticOptions, getCloseMatches, type Severity, type Span } from "./diagnostics.ts";
 import { authoredDrawOrder, CONFIG_SYMBOL, type Curve, type Element, type Face, type FontSpec, Graph, holdSlot, neverTogether, PatternElement, slotOf, walkElements } from "./ir/model.ts";
 import * as kinds from "./kinds/index.ts";
@@ -42,7 +43,7 @@ export const SUPPRESSIBLE: ReadonlySet<string> = new Set([
   "config-unsupported", "duplicate-style", "unreachable-layout",
   "sub-pixel-length", "font-unavailable", "off-screen", "text-outline-interior",
   "aod-unreachable", "aod-empty", "aod-burn-in", "override-unreachable",
-  "whole-degree",
+  "whole-degree", "face-glyph",
 ]);
 
 /** Every diagnostic code emitted anywhere in this compiler. */
@@ -55,7 +56,7 @@ export const ALL_CODES: ReadonlySet<string> = new Set([
   "contrast", "dead-element",
   "element-mapping",
   "device-dropped", "devices", "duplicate-id", "duplicate-style", "element", "expression",
-  "font", "font-fallback", "font-unavailable", "format", "format-version", "graph", "graphics-pool", "hands",
+  "face-glyph", "font", "font-fallback", "font-unavailable", "format", "format-version", "graph", "graphics-pool", "hands",
   "icon", "io",
   "layouts", "lint-allow", "memory",
   "metrics", "missing-glyph", "monkeyc", "off-screen", "palette",
@@ -715,6 +716,98 @@ export function checkGlyphs(resolved: ResolvedFace, bag: Bag): void {
     const missing = new Set<string>();
     for (const sample of run.samples) for (const ch of font.missing(sample)) missing.add(ch);
     if (missing.size > 0) missingGlyphError(bag, run.label, run.font, missing, run.span, run.sample_note ? [run.sample_note] : []);
+  }
+}
+
+// -- device-resident faces' character maps --
+
+/** A Garmin face file's character map, by path: `null` when the file is not an sfnt it can read. */
+const FACE_CMAPS = new Map<string, ReadonlySet<number> | null>();
+
+/**
+ * The character map of the file `device` draws its scalable face `face` from,
+ * read from Garmin's own font files only: a registry stand-in is another
+ * font, whose coverage says nothing about the device's. `null` when the file
+ * is not installed, so nothing can be said.
+ */
+function faceCmap(device: Device, face: string): [string, ReadonlySet<number>] | null {
+  const stem = device.scalableFaceFiles.get(face) ?? face;
+  const file = device.db.fonts.garmin(stem, [".ttf", ".otf"]);
+  if (file === undefined) return null;
+  if (!FACE_CMAPS.has(file.path)) {
+    const sfnt = readSfnt(file.bytes);
+    FACE_CMAPS.set(file.path, sfnt === null ? null : new Set(sfnt.cmap.keys()));
+  }
+  const cmap = FACE_CMAPS.get(file.path)!;
+  return cmap === null ? null : [file.path, cmap];
+}
+
+const LATIN_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+/** What `cmap` lacks of `required`, and whether it lacks every Latin letter where `words` needs some. */
+function faceGaps(cmap: ReadonlySet<number>, required: Iterable<string>, words: boolean): [Set<string>, boolean] {
+  const missing = new Set([...required].filter((ch) => !cmap.has(ch.codePointAt(0)!)));
+  const noLetters = words && !Array.from(LATIN_LETTERS).some((ch) => cmap.has(ch.codePointAt(0)!));
+  return [missing, noLetters];
+}
+
+/**
+ * Text in a `face:` font checked against the character map of the face this
+ * device draws it in. A device may publish a face under a name it shares with
+ * other devices yet hold fewer glyphs in it (fenix7's `BionicBold` is
+ * `Bionic_Bold_Number_Only`, digits and a little punctuation), and the watch
+ * draws a box for a character the face lacks. The characters are the run's
+ * `known` set (what this compiler's own rules render, the widest rendering
+ * included) and its samples; the alphabets a string only the watch knows might
+ * hold are left out, but a device-supplied label is words, so a face with no
+ * Latin letter at all cannot draw it.
+ */
+export function checkFaceGlyphs(resolved: ResolvedFace, bag: Bag): void {
+  const device = resolved.device;
+  for (const [placed, run] of kinds.placedTextRuns(resolved.items, resolved.face)) {
+    if (run.icon !== null || run.aod_only) continue;
+    const spec = resolved.face.fonts.get(run.font);
+    if (spec === undefined || !spec.isVector) continue;
+    const font = kinds.placedFont(placed, run);
+    if (!font.available || font.fallback || font.face === "") continue;
+    const found = faceCmap(device, font.face);
+    if (found === null) continue;
+    const [path, cmap] = found;
+    const required = new Set(run.known ?? run.glyphs);
+    for (const sample of run.samples) for (const ch of sample) required.add(ch);
+    const [missing, noLetters] = faceGaps(cmap, required, run.draws_words);
+    if (missing.size === 0 && !noLetters) continue;
+    const lacks = [
+      ...(missing.size > 0 ? [`no glyph for ${sorted(missing).map((c) => quoted(c)).join(", ")}`] : []),
+      ...(noLetters ? ["no letter at all for the label the device supplies"] : []),
+    ].join(", and ");
+    const covers = (name: string): boolean => {
+      const other = faceCmap(device, name);
+      if (other === null) return false;
+      const [gaps, none] = faceGaps(other[1], missing, noLetters);
+      return gaps.size === 0 && !none;
+    };
+    const listed = spec.face ?? [];
+    const later = listed.slice(listed.indexOf(font.face) + 1).filter((name) => device.scalableFaces.includes(name) && covers(name));
+    const published = device.scalableFaces.filter((name) => name !== font.face && !listed.includes(name) && covers(name));
+    const fix = later.length > 0
+      ? `put ${quoted(later[0]!)} ahead of ${quoted(font.face)} in 'font.${run.font}'s 'face:': ${device.id} publishes it and it has every one of these`
+      : `no later face in 'font.${run.font}'s 'face:' that ${device.id} publishes has them`
+        + (published.length > 0 ? ` (${published.map((n) => quoted(n)).join(", ")} there does)` : "")
+        + `: list one that does ahead of ${quoted(font.face)}, or drop ${quoted(font.face)} and give the font a 'fallback: auto', `
+        + "which a device publishing none of its faces draws from a baked sheet";
+    emit(bag, placed, diag("warning", "face-glyph",
+      `${run.label}: face ${quoted(font.face)} on ${device.id} has ${lacks}, so the watch draws a box there`, run.span, {
+        notes: [
+          `'font.${run.font}' is drawn there in ${quoted(font.face)}, from ${path}`,
+          ...(run.sample_note !== null ? [run.sample_note] : []),
+          fix,
+          `set 'lint: {allow: [face-glyph], reason: ...}' on '${run.label}' to accept it`,
+        ],
+        confidence: "exact -- the device's own face file's character map, against the characters this element's formatting can draw "
+          + "(text only the watch knows is held to having letters, never to a particular one)",
+        devices: [device.id],
+      }));
   }
 }
 
@@ -1689,7 +1782,7 @@ const DESIGN_CHECKS: readonly ((face: Face, bag: Bag) => void)[] = [
 const DEVICE_CHECKS: readonly ((resolved: ResolvedFace, bag: Bag) => void)[] = [
   checkPalette, checkAntialiasPalette, checkConfigPalette,
   checkColorSchemePalette, checkConfigSupport, checkGeometry, checkProgressSegments,
-  checkSubPixelLength, checkTextFit, checkGlyphs, checkContrast,
+  checkSubPixelLength, checkTextFit, checkGlyphs, checkFaceGlyphs, checkContrast,
   checkPartialUpdateBudget, checkHoldTargets, checkDeadElement,
   checkAodUnreachable, checkAodEmpty, checkAodBurnIn, checkApiGated,
   checkGraphicsPool, checkStaticOverlap, checkTextOutlineInterior,
