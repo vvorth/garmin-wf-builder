@@ -3,7 +3,7 @@
 // schema. The browser hands each in instead. Only Node entry points import
 // this module.
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import type { FontFile } from "./fonts/files.ts";
 import { ICON_FONT as ICON_FONT_PATH } from "./emit/resources.ts";
 import opentype from "opentype.js";
@@ -13,7 +13,7 @@ import { loadSchema } from "./validate.ts";
 
 /** Whether a repository-relative path names an existing file. */
 export function repoFileExists(path: string): boolean {
-  return existsSync(path.startsWith("/") ? path : join(REPO_ROOT, path));
+  return existsSync(isAbsolute(path) ? path : join(REPO_ROOT, path));
 }
 
 /**
@@ -24,7 +24,7 @@ export function repoFileExists(path: string): boolean {
  * repository's own examples walks into it.
  */
 export function isSubmodule(dir: string): boolean {
-  return existsSync(join(dir.startsWith("/") ? dir : join(REPO_ROOT, dir), ".git"));
+  return existsSync(join(isAbsolute(dir) ? dir : join(REPO_ROOT, dir), ".git"));
 }
 
 /** Whether a path, relative to the working directory, names an existing file. */
