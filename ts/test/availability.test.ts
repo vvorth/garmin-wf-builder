@@ -11,6 +11,10 @@ import { DEVICE_REFERENCE } from "../src/devices/node.ts";
 import { db, face } from "./designs.ts";
 
 const has = (id: string): boolean => db.ids().includes(id);
+/** The installed devices a face can target. An SDK Manager install also holds
+ * bike computers and handhelds (`edge1030`, `gpsmap67`), which run no watch
+ * face and lack modules every watch has. */
+const faceIds = (): string[] => db.ids().filter((id) => db.get(id).supportsWatchface);
 
 test("the verification devices: limits, display and family read from their files", () => {
   for (const id of ["fenix8solar47mm", "fenix8solar51mm", "fr955"]) {
@@ -52,7 +56,7 @@ test("modules and fields: the real gaps and a negative control", () => {
   }
   const f8 = db.get("fenix8solar47mm");
   assert.ok(f8.hasModule("Complications") && f8.hasField("stressScore") && f8.hasField("floorsClimbed"));
-  for (const id of db.ids()) {
+  for (const id of faceIds()) {
     assert.equal(db.get(id).hasModule("ActivityMonitor"), true, id);
     assert.equal(db.get(id).hasField("battery"), true, id);
   }
@@ -81,7 +85,7 @@ test("readers: complications by module, the ordinary ones everywhere, weather wh
   }
   assert.equal(availability.readerUnavailable("complication_body_battery", db.get("fenix8solar47mm")), null);
   let sawWeather = false, sawNone = false;
-  for (const id of db.ids()) {
+  for (const id of faceIds()) {
     const device = db.get(id);
     for (const reader of ["clock", "settings", "stats", "date", "activity", "activity_info", "user_profile"]) {
       assert.equal(availability.readerUnavailable(reader, device), null, `${reader} ${id}`);

@@ -41,7 +41,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync, 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { isIP } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, extname, join, normalize, resolve } from "node:path";
+import { dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { createGzip, gunzipSync, gzipSync } from "node:zlib";
 import { unzipSync } from "fflate";
 import { DeviceDatabase } from "../devices/device.ts";
@@ -415,7 +415,7 @@ export async function start({ host, allowHosts = [], allowAnyHost = false, port,
   const sendJson = (response: ServerResponse, status: number, value: unknown): void => send(response, status, JSON.stringify(value), "application/json");
   const sendFile = (response: ServerResponse, root: string, relative: string): void => {
     const path = normalize(join(root, relative));
-    if (!path.startsWith(root + "/") || !existsSync(path) || !statSync(path).isFile()) {
+    if (!path.startsWith(root + sep) || !existsSync(path) || !statSync(path).isFile()) {
       sendJson(response, 404, { error: "not found" });
       return;
     }
@@ -428,7 +428,7 @@ export async function start({ host, allowHosts = [], allowAnyHost = false, port,
     const files = unzipSync(zip);
     for (const [path, bytes] of Object.entries(files)) {
       const target = resolve(work, "face", path);
-      if (!target.startsWith(join(work, "face") + "/")) throw new Error(`${path} points outside the bundle`);
+      if (!target.startsWith(join(work, "face") + sep)) throw new Error(`${path} points outside the bundle`);
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, bytes);
     }
@@ -476,8 +476,10 @@ export async function start({ host, allowHosts = [], allowAnyHost = false, port,
       if (path === "/dist/raster.js") return send(response, 200, raster, "text/javascript; charset=utf-8");
       if (path === "/sw.js") return send(response, 200, serviceWorker, "text/javascript; charset=utf-8");
       if (path.startsWith("/help/")) {
+        // Folded the host's way (a `\` is a separator on Windows), then
+        // matched against HELP slash-separated.
         const relative = normalize(decodeURIComponent(path.slice("/help/".length)));
-        return HELP.test(relative) ? sendFile(response, REPO_ROOT, relative) : sendJson(response, 404, { error: "not found" });
+        return HELP.test(relative.split(sep).join("/")) ? sendFile(response, REPO_ROOT, relative) : sendJson(response, 404, { error: "not found" });
       }
       if (path === "/api/schema") return send(response, 200, readFileSync(SCHEMA), "application/schema+json");
       if (path === "/api/sdk") return sendJson(response, 200, await sdkStatus(url.searchParams.get("refresh") === "1"));

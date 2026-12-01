@@ -98,7 +98,7 @@ describe("the SDK on disk", { concurrency: true }, () => {
   test("monkeyc is the JVM on the compiler's jar, as the SDK's own launcher runs it", () => {
     const command = monkeycCommand("/sdk/x");
     assert.equal(command.at(-1), "com.garmin.monkeybrains.Monkeybrains");
-    assert.ok(command.includes("/sdk/x/bin/monkeybrains.jar"));
+    assert.ok(command.includes(join("/sdk/x", "bin", "monkeybrains.jar")));
     assert.ok(command[0]!.endsWith("java"));
   });
 });
@@ -127,8 +127,11 @@ describe("the SDK download", { concurrency: true }, () => {
     const sdk = unpackSdk(archive, dir, "connectiq-sdk-lin-9.3.0-x");
     assert.equal(sdk.root, join(dir, "connectiq-sdk-lin-9.3.0-x"));
     assert.equal(sdk.version, "9.3.0");
-    assert.ok(statSync(join(sdk.root, "bin", "monkeyc")).mode & 0o111, "monkeyc is executable");
-    assert.ok(!(statSync(join(sdk.root, "bin", "api.db")).mode & 0o111), "a data file is not");
+    // Windows keeps no execute bits, so there the mode says nothing either way.
+    if (process.platform !== "win32") {
+      assert.ok(statSync(join(sdk.root, "bin", "monkeyc")).mode & 0o111, "monkeyc is executable");
+      assert.ok(!(statSync(join(sdk.root, "bin", "api.db")).mode & 0o111), "a data file is not");
+    }
     assert.ok(existsSync(join(sdk.root, "doc", "docs", "Device_Reference", "fr955.html")));
     assert.ok(!existsSync(join(dir, "connectiq-sdk-lin-9.3.0-x.tmp")));
     assert.throws(() => unpackSdk(zipSync({ "readme.txt": strToU8("x") }), dir, "not-an-sdk"), /monkeybrains\.jar/);

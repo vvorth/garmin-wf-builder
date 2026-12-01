@@ -25,6 +25,12 @@ function wfb(args: string[], { cwd = REPO_ROOT, env = {} }: { cwd?: string; env?
 }
 
 const scratch = (): string => mkdtempSync(join(tmpdir(), "wfb-cli-"));
+/**
+ * A home of its own for one run: `HOME`, and on Windows `USERPROFILE` (what
+ * `os.homedir()` reads there) and `APPDATA` (where the SDK Manager keeps its
+ * folder), so nothing of the machine's own install is found through either.
+ */
+const homeAt = (home: string): Record<string, string> => ({ HOME: home, USERPROFILE: home, APPDATA: join(home, "AppData", "Roaming") });
 const plain = (text: string): string => text.replace(/\x1b\[[0-9;]*m/g, "");
 const SUN = "examples/features/sun/face.yaml";
 
@@ -34,7 +40,7 @@ describe("the command line", { concurrency: true }, () => {
     assert.equal(ok.code, 0, ok.stdout + ok.stderr);
     assert.ok(ok.stdout.includes("ready"));
     const home = scratch();
-    const bare = wfb(["doctor"], { env: { WFB_DEVICES: join(home, "nothing-here"), HOME: home, CIQ_SDK: undefined } });
+    const bare = wfb(["doctor"], { env: { WFB_DEVICES: join(home, "nothing-here"), ...homeAt(home), CIQ_SDK: undefined } });
     assert.equal(bare.code, 1);
     assert.ok(bare.stdout.includes("not ready") && bare.stdout.includes("401") && bare.stdout.includes("Connect IQ SDK") && bare.stdout.includes("wfb init"), bare.stdout);
     const fonts = join(scratch(), "fonts");
@@ -46,7 +52,7 @@ describe("the command line", { concurrency: true }, () => {
 
   test("init: the steps for what is missing, the container's mounts, ready once the SDK and devices are there, and the licence gate on --download", () => {
     const home = scratch();
-    const bare = wfb(["init"], { env: { WFB_DEVICES: join(home, "nothing-here"), HOME: home, CIQ_SDK: undefined, WFB_CONTAINER: undefined } });
+    const bare = wfb(["init"], { env: { WFB_DEVICES: join(home, "nothing-here"), ...homeAt(home), CIQ_SDK: undefined, WFB_CONTAINER: undefined } });
     assert.equal(bare.code, 1, bare.stdout + bare.stderr);
     const text = plain(bare.stdout);
     assert.ok(text.includes("MISSING devices") && text.includes("MISSING Connect IQ SDK"), text);
@@ -54,7 +60,7 @@ describe("the command line", { concurrency: true }, () => {
     assert.ok(text.includes("1. Download") && text.includes("2. Open it") && text.includes("3. Run `wfb doctor`"), text);
     assert.ok(!text.includes("docker run"), "no docker line unless asked");
 
-    const inContainer = plain(wfb(["init"], { env: { WFB_DEVICES: join(home, "nothing-here"), HOME: home, CIQ_SDK: join(home, "no-sdk"), WFB_CONTAINER: "1" } }).stdout);
+    const inContainer = plain(wfb(["init"], { env: { WFB_DEVICES: join(home, "nothing-here"), ...homeAt(home), CIQ_SDK: join(home, "no-sdk"), WFB_CONTAINER: "1" } }).stdout);
     assert.ok(inContainer.includes(`nothing mounted at ${join(home, "nothing-here")}`) && inContainer.includes(`nothing mounted at ${join(home, "no-sdk")}`), inContainer);
     for (const needle of ["connectiq-sdk-manager.dmg", "connectiq-sdk-manager-linux.zip", "connectiq-sdk-manager-windows.zip", "ConnectIQ:/vendor:ro", "wfb-cache:/cache", "%APPDATA%"]) {
       assert.ok(inContainer.includes(needle), needle);
@@ -65,19 +71,19 @@ describe("the command line", { concurrency: true }, () => {
     mkdirSync(join(sdk, "bin"), { recursive: true });
     writeFileSync(join(sdk, "bin", "monkeybrains.jar"), "jar");
     writeFileSync(join(sdk, "bin", "version.txt"), "9.3.0\n");
-    const ready = wfb(["init", "--docker"], { env: { WFB_DEVICES: join(REPO_ROOT, "ts", "test", "fixtures", "devices"), HOME: home, CIQ_SDK: join(home, "Sdks"), WFB_CONTAINER: undefined } });
+    const ready = wfb(["init", "--docker"], { env: { WFB_DEVICES: join(REPO_ROOT, "ts", "test", "fixtures", "devices"), ...homeAt(home), CIQ_SDK: join(home, "Sdks"), WFB_CONTAINER: undefined } });
     assert.equal(ready.code, 0, ready.stdout + ready.stderr);
     const readyText = plain(ready.stdout);
     assert.ok(readyText.includes("ready") && readyText.includes("9.3.0") && readyText.includes("1 at "), readyText);
     assert.ok(readyText.includes("docker run --rm") && readyText.includes(":/vendor:ro"), readyText);
 
     for (const flag of ["--download-manager", "--download-sdk"]) {
-      const gated = wfb(["init", flag, "--into", join(home, "dl")], { env: { HOME: home, WFB_CONTAINER: undefined } });
+      const gated = wfb(["init", flag, "--into", join(home, "dl")], { env: { ...homeAt(home), WFB_CONTAINER: undefined } });
       assert.equal(gated.code, 2, flag);
       assert.ok(gated.stderr.includes("--accept-license") && gated.stderr.includes("Developer Agreement"), gated.stderr);
     }
     assert.ok(!existsSync(join(home, "dl")));
-    const container = wfb(["init", "--download-manager", "--into", join(home, "dl"), "--accept-license"], { env: { HOME: home, WFB_CONTAINER: "1" } });
+    const container = wfb(["init", "--download-manager", "--into", join(home, "dl"), "--accept-license"], { env: { ...homeAt(home), WFB_CONTAINER: "1" } });
     assert.equal(container.code, 2);
     assert.ok(container.stderr.includes("desktop application"), container.stderr);
   });
@@ -109,7 +115,8 @@ describe("the command line", { concurrency: true }, () => {
     assert.ok(mip.includes("fenix8solar47mm") && !mip.includes("fenix847mm") && !mip.includes("venusq") && !mip.includes("## "), mip);
     const table = plain(wfb(["devices", "--shape", "rectangle", "--shape", "semi-octagon"]).stdout);
     assert.ok(table.includes("venusq") && table.includes("instinct2") && !table.includes("fenix8solar47mm"), table);
-    assert.equal(plain(wfb(["devices", "--targets", "--shape", "semi-round"]).stdout), "no installed semi-round devices found\n");
+    // An empty filter says so; the fixture device is round, whatever this machine has installed.
+    assert.equal(plain(wfb(["devices", "--targets", "--shape", "semi-round"], { env: { WFB_DEVICES: join(REPO_ROOT, "ts", "test", "fixtures", "devices") } }).stdout), "no installed semi-round devices found\n");
     assert.equal(wfb(["devices", "--display", "oled"]).code, 2);
   });
 
