@@ -10,20 +10,31 @@ import { FontSpec } from "../model.ts";
 import type { Node } from "./state.ts";
 import { VisibilityHelpers } from "./visibility.ts";
 
+/** Whether a slash-separated path is absolute: rooted at `/`, or at a drive letter (`C:/`). */
+export function isAbsolutePath(path: string): boolean {
+  return path.startsWith("/") || /^[A-Za-z]:\//.test(path);
+}
+
+/** The root an absolute path keeps through folding: `/`, `C:/`, or nothing. */
+function root(path: string): string {
+  return path.startsWith("/") ? "/" : /^[A-Za-z]:\//.test(path) ? path.slice(0, 3) : "";
+}
+
 /** `a/b/../c` as `a/c`: a POSIX path with `.` and `..` folded, as `Path.resolve()` leaves it. */
 export function normalizePath(path: string): string {
+  const top = root(path);
   const out: string[] = [];
-  for (const part of path.split("/")) {
+  for (const part of path.slice(top.length).split("/")) {
     if (part === "" || part === ".") continue;
     if (part === ".." && out.length > 0 && out[out.length - 1] !== "..") out.pop();
     else out.push(part);
   }
-  return (path.startsWith("/") ? "/" : "") + out.join("/");
+  return top + out.join("/");
 }
 
 /** `base / path` as pathlib joins and prints it: an absolute `path` replaces `base`, `.` parts drop, `..` stays. */
 export function joinPath(base: string, path: string): string {
-  const joined = path.startsWith("/") ? path : `${base}/${path}`;
+  const joined = isAbsolutePath(path) ? path : `${base}/${path}`;
   const parts = joined.split("/").filter((part, i) => part !== "." && (part !== "" || i === 0));
   return parts.join("/") || ".";
 }

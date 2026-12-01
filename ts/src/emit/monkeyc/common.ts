@@ -190,7 +190,7 @@ export interface SourceFile {
 
 /** The design's path as a generated header names it: relative when it is, else the bare file name. */
 export function sourceLabel(path: string): string {
-  if (path.startsWith("/") || path.startsWith("..")) return path.slice(path.lastIndexOf("/") + 1);
+  if (path.startsWith("/") || /^[A-Za-z]:\//.test(path) || path.startsWith("..")) return path.slice(path.lastIndexOf("/") + 1);
   return path.replace(/^\.\//, "");
 }
 

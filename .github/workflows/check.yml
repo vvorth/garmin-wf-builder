@@ -76,6 +76,7 @@ jobs:
             test/case-functions.test.ts
             test/complication-availability.test.ts
             test/data.test.ts
+            test/design-path.test.ts
             test/doc-citations.test.ts
             test/draw.test.ts
             test/edit-anchors.test.ts

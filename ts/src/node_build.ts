@@ -6,7 +6,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { cpus, homedir } from "node:os";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { droppedCodes, dropUnsupported, faceCapableDevices, load, overMemoryLimit, prgName, resolveAll, selectDevices, slug } from "./build.ts";
 
 export { slug };
@@ -140,6 +140,15 @@ export function pathStr(path: string): string {
   return absolute ? "/" + joined : joined || ".";
 }
 
+/**
+ * A host path in the compiler's spelling: on a host whose separator is `\`
+ * (Windows), every backslash becomes a slash. Everything past the loader
+ * splits paths on `/` alone, as the browser build must.
+ */
+export function posixPath(path: string, separator: string = sep): string {
+  return separator === "\\" ? path.replaceAll("\\", "/") : path;
+}
+
 /** What Python's `OSError.strerror` says for a Node error code. */
 const STRERROR: Record<string, string> = {
   ENOENT: "No such file or directory", EISDIR: "Is a directory", EACCES: "Permission denied", ENOTDIR: "Not a directory",
@@ -147,6 +156,7 @@ const STRERROR: Record<string, string> = {
 
 /** A design file read from disk and loaded, or `null` with the reason in `bag`. */
 export function loadDesign(path: string, bag: Bag): Face | null {
+  path = posixPath(path);
   let text: string;
   try {
     text = readFileSync(path, "utf8");
