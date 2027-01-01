@@ -15,16 +15,16 @@
     "test:slow": "node --test --test-timeout=7200000 \"slow/*.test.ts\""
   },
   "dependencies": {
-    "fflate": "0.8.3",
+    "fflate": "0.8.4",
     "htm": "3.1.1",
-    "opentype.js": "2.0.0",
+    "opentype.js": "2.0.2",
     "preact": "10.28.2",
     "yaml": "2.9.1"
   },
   "devDependencies": {
-    "@types/node": "24.19.1",
+    "@types/node": "24.19.5",
     "esbuild": "0.28.2",
-    "playwright": "^1.56.1",
-    "typescript": "7.0.2"
+    "playwright": "^1.66.1",
+    "typescript": "7.1.2"
   }
 }
